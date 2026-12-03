@@ -9,7 +9,7 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
 router.patch('/username', requireAuth, async(req, res) =>{
     const new_username = req.body.new_username
-    const user_id = req.user.user_id
+    const user_id = req.user.id
     let retry = 0
     let outcome = null
     let result = null
@@ -24,11 +24,12 @@ router.patch('/username', requireAuth, async(req, res) =>{
     switch(outcome){
         case "null": return res.status(400).json({error: "Null value found"})
         case "invalid": return res.status(400).json({error: "Failed to change username"})
+        case "duplicate": return res.status(409).json({error: "Duplicate username"})
         case "connection": return res.status(500).json({error: "Database is down"})
         case "other": return res.status(500).json({ error: "Unexpected error" }) 
     }
 
-    return res.status(200).json({message: `Username changed successfully to ${outcome}`})
+    return res.status(200).json({message: `Username changed successfully to ${new_username}`})
     
 })
 
@@ -36,12 +37,13 @@ router.patch('/password', requireAuth, async(req, res) =>{
     const new_password = req.body.new_password
     const cur_password = req.body.cur_password
     const username = req.user.username
-    const user_id = req.user.user_id
+    const user_id = req.user.id
     let retry = 0
     let outcome = null
     let result = null
 
-    if(!user_validation(null, null, new_password)) return res.status(400).json({error: "Invalid new password"})
+    if((!new_password || !cur_password)) return res.status(400).json({error:"Empty field."})
+    else if( !user_validation(null, null, new_password)) return res.status(400).json({error: "Invalid new password"})
 
     do{
         [result, outcome] = await get_user_hash(username)
@@ -53,10 +55,10 @@ router.patch('/password', requireAuth, async(req, res) =>{
             case "connection": return res.status(500).json({error: "Database is down"})
             case "other": return res.status(500).json({ error: "Unexpected error" })
         }
-    
-    const new_hash = await hash_password(new_password)
 
-    if(!(await verify_password(cur_password, result))) return res.status(401).json({error: "Invalid password"})
+    if(!(await verify_password(cur_password, result.rows[0].password_hash))) return res.status(401).json({error: "Invalid password"})
+
+    const new_hash = await hash_password(new_password)
 
     retry = 0
     do{

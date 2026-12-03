@@ -32,7 +32,10 @@ router.post('/logout', asyncHandler (async(req, res) => {
     case "other": return res.status(500).json({ error: "Unexpected error" }) 
   }
 
-  if(result.rowcount === 0) return res.status(200).json({message: "Already logged out"})
+  if(result.rowCount === 0){ 
+    res.clearCookie('session_token')
+    return res.status(200).json({message: "Already logged out"})
+  }
 
   res.clearCookie('session_token')
   return res.status(200).json({message: "Logged out Successfully"})
