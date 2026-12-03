@@ -5,6 +5,6 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
   "forwardPorts": [5432],
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y postgresql ffmpeg && python -m venv .venv && .venv/bin/pip install -r worker/requirements.txt && cd server && npm install",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y postgresql ffmpeg && python -m venv .venv --clear && .venv/bin/pip install -r worker/requirements.txt && cd server && npm install",
   "postStartCommand": "sudo service postgresql start"
 }
