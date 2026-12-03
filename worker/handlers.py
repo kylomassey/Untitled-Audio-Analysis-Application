@@ -27,6 +27,10 @@ def handle_audio_upload(conn, job_id, file_id):
 def handle_spectrogram_generation(conn, job_id, file_id):
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT path FROM files WHERE id = %s", (file_id,))
+            filename = cur.fetchone()[0]
+        file_path = UPLOAD_DIR / filename
+        audio, sr = load_audio(file_path)
     except Exception as e:
         conn.rollback()
         with conn.cursor() as cur:
