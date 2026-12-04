@@ -4,5 +4,7 @@ INSERT INTO role (id, role, description) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO error_codes (id, message) VALUES
-  (1, 'Unexpected Error')
+  (1, 'Job Error'),
+  (2, 'Invalid Parameter Value Error'),
+  (3, 'Invalid Parameter Type Error')
 ON CONFLICT (id) DO NOTHING;
