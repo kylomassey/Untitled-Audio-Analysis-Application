@@ -113,6 +113,10 @@ id            BIGINT PRIMARY KEY REFERENCES chart_files(id) ON DELETE CASCADE,
 spectrogram_id BIGINT NOT NULL REFERENCES spectrogram(id)
 );
 
+CREATE TABLE error_codes(
+  id         INT PRIMARY KEY,
+  message    TEXT
+);
 
 CREATE TABLE processing_jobs(
 id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -122,10 +126,12 @@ job_type    VARCHAR(30) NOT NULL,
 status      VARCHAR(20) NOT NULL DEFAULT 'pending',
 result_file_id BIGINT REFERENCES files(id),
 error_message TEXT,
+error_code  INT REFERENCES error_codes(id),
 retry_count INTEGER NOT NULL DEFAULT 0,
 created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 started_at  TIMESTAMP,
 finished_at TIMESTAMP,
+parameters JSONB NOT NULL DEFAULT '{}',
 CHECK (status IN ('pending','processing','done','failed')) 
 );
 
@@ -145,4 +151,3 @@ CREATE TABLE sessions (
   expires_at  TIMESTAMP NOT NULL,
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-

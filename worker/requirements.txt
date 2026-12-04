@@ -8,6 +8,7 @@ joblib==1.6.0
 lazy-loader==0.6
 librosa==1.0.0
 llvmlite==0.50.0
+matplotlib==3.11.2
 msgpack==1.2.3
 narwhals==2.27.1
 numba==0.68.0
