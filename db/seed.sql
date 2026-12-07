@@ -6,5 +6,6 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO error_codes (id, message) VALUES
   (1, 'Job Error'),
   (2, 'Invalid Parameter Value Error'),
-  (3, 'Invalid Parameter Type Error')
+  (3, 'Invalid Parameter Type Error'),
+  (4, 'Null Parameter Error')
 ON CONFLICT (id) DO NOTHING;

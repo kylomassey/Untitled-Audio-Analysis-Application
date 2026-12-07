@@ -6,3 +6,6 @@ class InvalidParameterValueError(JobError):
 
 class InvalidParameterTypeError(JobError):
     code = 3
+
+class NullParameterError(JobError):
+    code = 4
