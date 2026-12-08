@@ -10,7 +10,7 @@ def normalize(S, method):
         raise InvalidParameterTypeError(f"normalization method must be a string, got {type(method).__name__}")
     S = numpy.asarray(S)
     match method:
-        case "peak":
+        case "max":
             denom = numpy.max(S)
             if denom != 0:
                 return S / denom
