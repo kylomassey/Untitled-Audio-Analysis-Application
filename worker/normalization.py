@@ -1,13 +1,9 @@
-from error import InvalidParameterValueError, InvalidParameterTypeError
+from error import InvalidParameterValueError
+from verification import check_if_str
 import numpy
-
-def check_if_str(method):
-    if not isinstance(method, str):
-        raise InvalidParameterTypeError(f"normalization method must be a string, got {type(method).__name__}")
         
 def normalize(S, method):
-    if not isinstance(method, str):
-        raise InvalidParameterTypeError(f"normalization method must be a string, got {type(method).__name__}")
+    check_if_str(method, "normalization method")
     S = numpy.asarray(S)
     match method:
         case "max":

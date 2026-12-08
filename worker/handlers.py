@@ -1,6 +1,7 @@
 from pathlib import Path
 from config import UPLOAD_DIR
-from audio import load_audio, get_duration, save_audio, generate_spectrogram
+from audio import load_audio, get_duration, save_audio
+from transforms import generate_stft_spectrogram, get_magnitude
 UPLOAD_DIR = Path(UPLOAD_DIR)
 
 def handle_audio_upload(conn, job_id, file_id):
@@ -27,16 +28,22 @@ def handle_audio_upload(conn, job_id, file_id):
 def handle_spectrogram_generation(conn, job_id, file_id):
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT path FROM files WHERE id = %s", (file_id,))
-            filename = cur.fetchone()[0]
-            cur.execute("SELECT parameters FROM processing_jobs WHERE id = %s", (job_id,))
-            params = cur.fetchone()[0]
+            cur.execute("SELECT path, sample_rate, parameters FROM files f JOIN audio_files a ON f.id=a.id JOIN processing_jobs p ON a.id=p.file_id WHERE f.id = %s AND p.id = %s", (file_id, job_id,))
+            filename, db_sr, params = cur.fetchone()
         file_path = UPLOAD_DIR / filename
-        spectrogram = generate_spectrogram(file_path,
+        sr = params.get("sample_rate", None)
+        if sr is None:
+            audio, sr = load_audio(file_path, db_sr)
+        else:
+            audio,sr = load_audio(file_path, sr)
+        spec, frame_len, hop_len = generate_stft_spectrogram(audio=audio,
+                                           sr=sr,
                                            window=params.get("window","hann"),
                                            frame_len=params.get("frame_length", None),
-                                           hop_len=params.get("hop_length", None),
-                                           sr=params.get("sample_rate", None))
+                                           hop_len=params.get("hop_length", None))
+        mag_spec = get_magnitude(spec)
+        spec_filename = params.get("filename", None)
+        chart_configs = params.get("chart", None)
     except Exception as e:
         conn.rollback()
         with conn.cursor() as cur:

@@ -4,7 +4,7 @@ Your reference for how the app fits together and **why** it is built this way.
 Check the [Decision Log](#5-decision-log) before you make a structural choice, so you don't contradict an earlier one.
 When you make a new decision, add a row to it. When you reverse one, mark the old row *Superseded* instead of deleting it, so you keep a record of why it changed.
 
-Last full review against the code: **2026-12-07**
+Last full review against the code: **2026-12-08** (worker scaling/normalization only)
 
 ---
 
@@ -60,7 +60,8 @@ Last full review against the code: **2026-12-07**
 | `worker.py` | Poll loop. Claims the oldest `pending` job and dispatches it through `HANDLERS`. | working |
 | `handlers.py` | One function per `job_type`, plus the `HANDLERS` dict. | `audio_upload` working; `spect_gen` partial |
 | `audio.py` | Loads audio with librosa, gets the duration, runs the STFT. | working |
-| `scaling.py` | Amplitude scaling functions with the signature `(S, params)`, plus the `check_num_type` helper. | `linear`, `power`, `decibel` done; log compression, constants and dispatch dict not written |
+| `scaling.py` | Amplitude scaling functions with the signature `(S, params)`, the `check_if_num` helper, and the `MIN_/MAX_/DEFAULT_` constants for `power` and `gamma`. | `linear`, `power`, `decibel`, `log` done; dispatch dict in progress |
+| `normalization.py` | `normalize(S, method)`: `"max"`, `"min-max"`, `"l1"`, `"l2"` (whole-matrix). `check_if_str` is kept for a planned refactor. | written; not called yet; no opt-out case |
 | `visualization.py` | matplotlib rendering. | stub (empty body) |
 | `error.py` | `JobError` hierarchy (codes mirror `error_codes` in seed.sql). | done |
 | `config.py` | Loads `DATABASE_URL` and `UPLOAD_DIR` from `.env`. | working |
@@ -98,7 +99,10 @@ job.parameters (JSONB)
 [2 Magnitude] numpy.abs(stft)                                    ⬜ not wired
    │
    ▼
-[3 Scaling]   SCALERS[method](S, params) → displayed values      🟡 linear, power, dB done
+[2b Normalize] normalization.normalize(S, method), default "max" 🟡 written, not wired
+   │
+   ▼
+[3 Scaling]   SCALERS[method](S, params) → displayed values      🟡 all 4 methods done, dict in progress
    │
    ▼
 [4 Render]    visualization.generate_spectrogram_visualization   ⬜ stub
@@ -187,7 +191,7 @@ Current codes: 1 `JobError`, 2 `InvalidParameterValueError`, 3 `InvalidParameter
 | P6 | All scaling functions share the signature **`(S, params)`**. Unused params are named `_params`. | The dispatch dict calls every method the same way. | Active (2026-12-07) |
 | P7 | Scaling functions return **new arrays** and never modify `S` in place. | Prevents hidden side effects. | **Superseded by P15** (2026-12-07) |
 | P8 | Scaling methods are **alternatives, not chained steps**: linear, power `S^p`, dB (`amplitude_to_db`, never `power_to_db` on magnitude), log `log(1+γS)`. | Each one is a complete mapping from magnitude to displayed value. | Active |
-| P9 | Power `p` range is **0 ≤ p ≤ 3**, default **2**. `p = 0` is allowed on purpose (gives a uniform image); `p < 0` is rejected (`0^-p` → inf). Use named constants (`MIN_POWER`/`MAX_POWER`/`DEFAULT_POWER`). | Follows P4. Large `p` can overflow float32. | Active (2026-12-07). Constants still to do. |
+| P9 | Power `p` range is **0 ≤ p ≤ 3**, default **2**. `p = 0` is allowed on purpose (gives a uniform image); `p < 0` is rejected (`0^-p` → inf). Use named constants (`MIN_POWER`/`MAX_POWER`/`DEFAULT_POWER`). | Follows P4. Large `p` can overflow float32. | Active (2026-12-07). Constants done (2026-12-08). |
 | P10 | `vmin`/`vmax` are always user parameters, and their validation and defaults depend on the scaling method. | Their meaning changes with scaling (dB vs linear). | Active |
 | P11 | **STFT only** for now (linear frequency axis). CQT, chroma and tempogram come later. | Keeps the scope small. | Active |
 | P12 | STFT defaults: 50 ms frame, hop = frame/4, `hann` window. | Musically reasonable time/frequency trade-off. | Active (but see T1) |
@@ -195,6 +199,8 @@ Current codes: 1 `JobError`, 2 `InvalidParameterValueError`, 3 `InvalidParameter
 | P14 | `ref` accepts **any number, including 0 and negative values**. librosa uses `abs(ref)`, so `-1` behaves like `1`. A `ref` of 0 is raised to `amin`, so values are measured against `amin` and come out large and positive. | Follows P4: it works, so it's allowed. The **UI** explains these effects. | Active (2026-12-07) |
 | P15 | Scaling functions **never modify `S` in place**. They **may return `S` itself** when no transformation is needed (`linear`). | Copying would only cost memory. Code after scaling must therefore not modify the scaled array in place either, because that would change `S`. | Active (2026-12-07). Replaces P7. |
 | P16 | For parameters whose effects aren't obvious (`null` meanings, `ref` ≤ 0, `p = 0`), the **worker stays permissive and the UI is responsible for explaining**. | Keeps the worker simple and leaves the choice to the user (P4). | Active (2026-12-07) |
+| P17 | **Normalization is a separate step that runs before scaling.** The default is peak normalization (`"max"`), and the user can turn it off (how they opt out isn't decided yet). Defaults are starting points: they don't have to suit every normalization method, and the UI tells the user what each default is. | Keeps scaling functions single-purpose. The user decides (P4). | Active (2026-12-08) |
+| P18 | Log `gamma` range is **0 ≤ γ ≤ 1e6**, default **100**, as `MIN_GAMMA`/`MAX_GAMMA`/`DEFAULT_GAMMA`. `γ < 0` is rejected because `1 + γS` can drop to ≤ 0 (NaN/-inf). `γ = 0` returns zeros early, for speed. | Follows P4 and P9. | Active (2026-12-08) |
 
 #### Scaling parameter reference (current behavior of `scaling.py`)
 
@@ -204,9 +210,12 @@ Keep this table in sync with the code. The UI and server validation (S6) depend 
 |---|---|---|---|---|---|
 | `linear` | (none) | | | | |
 | `power` | `power` | int/float (not bool) | 0 ≤ p ≤ 3 | default `2` | default `2` |
-| `decibel` | `ref` | int/float (not bool) | any number (see P14) | `max(S)` (loudest bin = 0 dB) | **type error** |
+| `decibel` | `ref` | int/float (not bool) | any number (see P14) | `max(S)` (loudest bin = 0 dB) | default `max(S)` |
 | `decibel` | `amin` | int/float (not bool) | > 0 | `1e-5` | **type error** |
 | `decibel` | `top_db` | int/float (not bool) | ≥ 0 | `80` | **no clipping** |
+| `log` | `gamma` | int/float (not bool) | 0 ≤ γ ≤ 1e6 | default `100` | default `100` |
+
+Normalization (`normalize(S, method)`, runs before scaling): `method` must be a string (otherwise a type error) and one of `"max"`, `"min-max"`, `"l1"`, `"l2"` (otherwise a value error). If the denominator is 0, it returns `S` unchanged (zeros for `min-max`).
 
 ---
 

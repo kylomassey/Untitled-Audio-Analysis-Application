@@ -1,13 +1,20 @@
+from verification import check_if_num
+from error import InvalidParameterValueError
+from pathlib import Path
+from dotenv import load_dotenv
 import librosa
 import numpy
-from dotenv import load_dotenv
 import os
-from pathlib import Path
 load_dotenv()
 CACHE_DIR = Path(os.getenv("CACHE_DIR"))
+MIN_SAMPLE_RATE, MAX_SAMPLE_RATE = 1000, 100000
 
-def load_audio(path):
-    audio, sr = librosa.load(path, sr=None)
+def load_audio(path, sr=None):
+    if sr is not None:
+        check_if_num(sr, "sample rate")
+    if sr < MIN_SAMPLE_RATE or sr > MAX_SAMPLE_RATE:
+            raise InvalidParameterValueError(f"sample rate must be between or equlat to {MIN_SAMPLE_RATE} and {MAX_SAMPLE_RATE}, got {sr}")
+    audio, sr = librosa.load(path, sr=sr)
     return audio, sr
 
 def get_duration(audio, sr):
@@ -16,14 +23,3 @@ def get_duration(audio, sr):
 def save_audio(filename, audio):
     file_path = CACHE_DIR / filename
     numpy.save(file_path, audio)
-
-def generate_spectrogram(path, window='hann', frame_len=None, hop_len=None, sr=None):
-    audio, s = load_audio(path)
-    if sr is None:
-        sr = s
-    if frame_len is None:
-        frame_len = int(sr * .05)
-    if hop_len is None:
-        hop_len = int(frame_len // 4)
-    stft = librosa.stft(audio, n_fft=frame_len, hop_length=hop_len, window=window)
-    return stft
